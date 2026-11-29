@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Рулилка — прошивка и настройки</title>
+<style>
+  :root {
+    --bg: #14161a;
+    --card: #1d2027;
+    --border: #2c3038;
+    --text: #e8e9ec;
+    --text-dim: #9aa0aa;
+    --accent: #ff6a1a;
+    --accent-dim: #7a3812;
+    --ok: #3ecf6e;
+    --radius: 12px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+    display: flex;
+    justify-content: center;
+    padding: 32px 16px;
+  }
+  .wrap { width: 100%; max-width: 520px; }
+  h1 { font-size: 22px; margin: 0 0 4px; }
+  .sub { color: var(--text-dim); font-size: 14px; margin-bottom: 24px; }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+  .card h2 {
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    margin: 0 0 14px;
+  }
+  details.card summary {
+    cursor: pointer;
+    font-size: 14px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+    list-style: none;
+  }
+  details.card summary::-webkit-details-marker { display: none; }
+  details.card[open] summary { margin-bottom: 14px; }
+  button {
+    width: 100%;
+    padding: 13px;
+    border-radius: 10px;
+    border: none;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: opacity 0.15s;
+  }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .btn-secondary { background: #2a2e37; color: var(--text); border: 1px solid var(--border); }
+  .btn-secondary:not(:disabled):hover { background: #333947; }
+  .status-line { display: flex; justify-content: space-between; font-size: 13px; color: var(--text-dim); margin-bottom: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 6px; }
+  .dot-off { background: #555; }
+  .dot-on { background: var(--ok); }
+  .version-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; }
+  .version-row .label { color: var(--text-dim); }
+  .version-note { font-size: 13px; color: var(--text-dim); margin: 10px 0 14px; line-height: 1.5; }
+  .firmware-note { color: var(--ok); margin: 0; line-height: 1.5; }
+  .warn {
+    background: #2a1d0f;
+    border: 1px solid #5a3a12;
+    color: #ffb877;
+    border-radius: 10px;
+    padding: 12px 14px;
+    font-size: 13px;
+    margin-bottom: 16px;
+    line-height: 1.5;
+  }
+  .mode-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .mode-btn {
+    padding: 14px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: #2a2e37;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    cursor: pointer;
+    text-align: center;
+  }
+  .mode-btn:hover:not(:disabled) { background: #333947; }
+  .mode-btn.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
+  .mode-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <h1>Прошивка и настройки Рулилки</h1>
+  <div class="sub">Рулилка для Zwift</div>
+
+  <div class="card">
+    <h2>Версия прошивки</h2>
+    <p class="firmware-note">У вас установлена последняя доступная версия прошивки для вашей Рулилки.</p>
+  </div>
+
+  <div class="warn" id="browserWarn" hidden>Для настройки кнопок откройте эту страницу в Chrome или Edge на компьютере или Android.</div>
+
+  <div class="card">
+    <h2>Подключение</h2>
+    <p class="version-note">Чтобы настроить кнопки, включите Рулилку и отключите её от Zwift.</p>
+    <div class="status-line" role="status">
+      <span><span class="dot dot-off" id="connDot"></span><span id="connText">Не подключено</span></span>
+    </div>
+    <div class="version-row"><span class="label">Установлена сейчас</span><span id="verCurrent">—</span></div>
+    <button class="btn-secondary" id="btnConnect">Найти устройство «Rulilka»</button>
+  </div>
+
+  <details class="card" id="firmware-history">
+    <summary>История обновлений прошивки для Zwift</summary>
+    <ol class="release-history">
+      <li>
+        <h3>v28 · Исправления для Рулилки 4.1</h3>
+        <ul>
+          <li>Короткое нажатие левой кнопки больше не меняет масштаб карты.</li>
+          <li>Рулилка поддерживает связь во время пауз между нажатиями, чтобы Zwift не показывал «Connection Failure».</li>
+        </ul>
+      </li>
+      <li>
+        <h3>v26 · Четыре режима Рулилки 4.1</h3>
+        <ul>
+          <li>Для нажатия обеих кнопок можно выбрать одно из четырёх действий: взгляд назад, тормоз, PowerUp или раздачу Ride On.</li>
+          <li>Режим можно сменить на этой странице или удержанием обеих кнопок в Zwift. Выбор сохраняется после отключения питания.</li>
+          <li>Ускорена передача прошивки по Bluetooth.</li>
+        </ul>
+      </li>
+      <li>
+        <h3>v23 · Стартовая прошивка Рулилки 4.0</h3>
+        <ul>
+          <li>Две кнопки управляют поворотами влево и вправо. Одновременное нажатие включает взгляд назад.</li>
+        </ul>
+      </li>
+    </ol>
+  </details>
+
+  <div class="card">
+    <h2>Действие обеих кнопок</h2>
+    <div class="version-note" id="modeNote">Подключитесь к Рулилке, чтобы посмотреть и изменить режим.</div>
+    <div class="mode-grid" id="modeGrid">
+      <button class="mode-btn" id="modeBtn0" disabled aria-pressed="false">Взгляд назад</button>
+      <button class="mode-btn" id="modeBtn1" disabled aria-pressed="false">Тормоз</button>
+      <button class="mode-btn" id="modeBtn2" disabled aria-pressed="false">PowerUp</button>
+      <button class="mode-btn" id="modeBtn3" disabled aria-pressed="false">Масслайк</button>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const CONFIG_SERVICE = "c8a160f0-0000-4e6a-9c1a-2f6a1b6d1000";
+const VERSION_CHARACTERISTIC = "c8a160f0-0005-4e6a-9c1a-2f6a1b6d1000";
+const MODE_CHARACTERISTIC = "c8a160f0-0006-4e6a-9c1a-2f6a1b6d1000";
+const MODE_NAMES = ["Взгляд назад", "Тормоз", "PowerUp", "Масслайк"];
+const MODE_PROMPT = "Подключитесь к Рулилке, чтобы посмотреть и изменить режим.";
+
+const byId = id => document.getElementById(id);
+const connectButton = byId("btnConnect");
+const modeButtons = MODE_NAMES.map((_, index) => byId("modeBtn" + index));
+let modeCharacteristic = null;
+
+if (!navigator.bluetooth) {
+  byId("browserWarn").hidden = false;
+  connectButton.disabled = true;
+}
+
+function renderModes(activeMode) {
+  modeButtons.forEach((button, index) => {
+    button.disabled = !modeCharacteristic;
+    button.classList.toggle("active", index === activeMode);
+    button.setAttribute("aria-pressed", String(index === activeMode));
+  });
+}
+
+function resetConnection(status) {
+  byId("connDot").className = "dot dot-off";
+  byId("connText").textContent = status;
+  byId("verCurrent").textContent = "—";
+  byId("modeNote").textContent = MODE_PROMPT;
+  modeCharacteristic = null;
+  renderModes(null);
+  connectButton.disabled = false;
+}
+
+async function readVersion(service) {
+  try {
+    const characteristic = await service.getCharacteristic(VERSION_CHARACTERISTIC);
+    return new TextDecoder().decode(await characteristic.readValue()) || "Не удалось прочитать";
+  } catch {
+    return "Не удалось прочитать";
+  }
+}
+
+async function readMode(service) {
+  try {
+    const characteristic = await service.getCharacteristic(MODE_CHARACTERISTIC);
+    return { characteristic, value: (await characteristic.readValue()).getUint8(0) };
+  } catch {
+    return null;
+  }
+}
+
+connectButton.addEventListener("click", async () => {
+  connectButton.disabled = true;
+  byId("connText").textContent = "Поиск устройства…";
+  let device;
+
+  try {
+    device = await navigator.bluetooth.requestDevice({
+      filters: [{ services: [0xFC82] }],
+      optionalServices: [CONFIG_SERVICE]
+    });
+    byId("connText").textContent = "Подключение…";
+    const server = await device.gatt.connect();
+    const service = await server.getPrimaryService(CONFIG_SERVICE);
+    const version = await readVersion(service);
+    const mode = await readMode(service);
+    if (!server.connected) throw new Error("Соединение разорвано");
+
+    device.addEventListener("gattserverdisconnected", () => resetConnection("Отключено"), { once: true });
+    byId("connDot").className = "dot dot-on";
+    byId("connText").textContent = "Подключено: " + (device.name || "Rulilka");
+    byId("verCurrent").textContent = version;
+    modeCharacteristic = mode?.characteristic ?? null;
+    renderModes(mode?.value);
+    byId("modeNote").textContent = mode
+      ? "Выберите действие для одновременного нажатия обеих кнопок."
+      : "Настройка режима недоступна на этой прошивке.";
+  } catch (error) {
+    if (device?.gatt.connected) device.gatt.disconnect();
+    resetConnection(error.name === "NotFoundError" ? "Не подключено" : "Не удалось подключиться");
+  }
+});
+
+modeButtons.forEach((button, index) => {
+  button.addEventListener("click", async () => {
+    const characteristic = modeCharacteristic;
+    if (!characteristic) return;
+    try {
+      await characteristic.writeValueWithResponse(new Uint8Array([index]));
+      if (modeCharacteristic !== characteristic) return;
+      renderModes(index);
+      byId("modeNote").textContent = "Режим выбран: " + MODE_NAMES[index] + ".";
+    } catch {
+      if (modeCharacteristic === characteristic) {
+        byId("modeNote").textContent = "Не удалось изменить режим. Попробуйте ещё раз.";
+      }
+    }
+  });
+});
+</script>
+</body>
+</html>

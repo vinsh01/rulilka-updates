@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Защищённое обновление Рулилки · 4FLEX</title>
+  <link rel="icon" href="brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <script type="module" src="update.js"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell masthead">
+      <img class="brand" src="wordmark.svg" alt="4FLEX" width="112" height="34">
+      <a href="../">Обычные обновления</a>
+    </div>
+  </header>
+
+  <main class="shell">
+    <h1>Защищённое обновление Рулилки</h1>
+    <p id="intro" class="intro">Подключите Рулилку по Bluetooth. Страница проверит подлинность устройства и найдёт для него обновление.</p>
+    <p id="browser-warning" class="compat" hidden>Откройте страницу в Chrome или Edge на компьютере либо в Chrome на Android. На iPhone и iPad для обновления понадобится другое устройство.</p>
+    <noscript><p class="compat">Включите JavaScript в браузере, чтобы подключить Рулилку.</p></noscript>
+
+    <div class="panel">
+      <section class="connect section" aria-labelledby="connection-heading">
+        <div>
+          <h2 id="connection-heading">Рулилка</h2>
+          <p id="connection" role="status">Устройство не подключено</p>
+        </div>
+        <button id="connect" class="primary" type="button" disabled>Подключить по Bluetooth</button>
+      </section>
+
+      <section id="qr-section" class="section" aria-labelledby="qr-heading" hidden>
+        <h2 id="qr-heading">Обновление для вашей Рулилки</h2>
+        <p id="qr-state" role="status">Проверяю наличие обновления…</p>
+      </section>
+
+      <section id="file-section" class="section" aria-labelledby="file-heading">
+        <h2 id="file-heading"><label for="file">Персональный файл обновления</label></h2>
+        <input id="file" aria-describedby="file-state" type="file" accept=".ota" disabled>
+        <p id="file-state" class="file-state" role="status">Выберите файл .ota для вашей Рулилки.</p>
+      </section>
+
+      <section class="section install" aria-label="Установка обновления">
+        <div id="transfer" class="transfer" hidden>
+          <div class="progress-label"><label for="progress">Передано на Рулилку</label><output id="percent">0%</output></div>
+          <progress id="progress" max="100" value="0"></progress>
+        </div>
+        <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+        <div class="actions">
+          <button id="install" class="primary" type="button" disabled>Установить обновление</button>
+          <button id="cancel" type="button" hidden>Отменить передачу</button>
+        </div>
+      </section>
+    </div>
+
+    <details class="help">
+      <summary>Рулилка не появляется в списке?</summary>
+      <p>Закройте Zwift и другие приложения, которые могут быть подключены к Рулилке. Выключите и включите Рулилку, затем снова нажмите «Подключить по Bluetooth» и выберите Rulilka-Secure.</p>
+    </details>
+    <p class="help" id="manual-link"><a href="?manual=1">Установить обновление из файла</a></p>
+  </main>
+</body>
+</html>
