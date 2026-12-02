@@ -5,21 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="dark">
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
-  <title>Защищённое обновление Рулилки · 4FLEX</title>
+  <title>Обновление Рулилки · 4FLEX</title>
   <link rel="icon" href="brand.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
-  <script type="module" src="update.js"></script>
+  <link rel="stylesheet" href="style.css?v=2">
+  <script type="module" src="update.js?v=2"></script>
 </head>
 <body>
   <header class="site-header">
     <div class="shell masthead">
-      <img class="brand" src="wordmark.svg" alt="4FLEX" width="112" height="34">
-      <a href="../">Обычные обновления</a>
+      <img class="brand" src="wordmark.svg?v=2" alt="4FLEX" width="112" height="34">
     </div>
   </header>
 
   <main class="shell">
-    <h1>Защищённое обновление Рулилки</h1>
+    <h1>Обновление Рулилки</h1>
     <p id="intro" class="intro">Подключите Рулилку по Bluetooth. Страница проверит подлинность устройства и найдёт для него обновление.</p>
     <p id="browser-warning" class="compat" hidden>Откройте страницу в Chrome или Edge на компьютере либо в Chrome на Android. На iPhone и iPad для обновления понадобится другое устройство.</p>
     <noscript><p class="compat">Включите JavaScript в браузере, чтобы подключить Рулилку.</p></noscript>
@@ -56,6 +55,17 @@
         </div>
       </section>
     </div>
+
+    <section class="panel section mode-panel" aria-labelledby="mode-heading">
+      <h2 id="mode-heading">Действие обеих кнопок</h2>
+      <p id="mode-status" class="mode-status" role="status">Подключите Рулилку, чтобы выбрать действие.</p>
+      <div class="mode-buttons" role="group" aria-labelledby="mode-heading" aria-describedby="mode-status">
+        <button type="button" data-mode="0" aria-pressed="false" disabled>Взгляд назад</button>
+        <button type="button" data-mode="1" aria-pressed="false" disabled>Тормоз</button>
+        <button type="button" data-mode="2" aria-pressed="false" disabled>PowerUp</button>
+        <button type="button" data-mode="3" aria-pressed="false" disabled>Масслайк</button>
+      </div>
+    </section>
 
     <details class="help">
       <summary>Рулилка не появляется в списке?</summary>

@@ -4,6 +4,7 @@ const DEVICE_NAME = "Rulilka-Secure";
 const HEADER_SIZE = 28;
 const RECORD_SIZE = 160;
 const TAG_SIZE = 16;
+const MODE_NAMES = ["Взгляд назад", "Тормоз", "PowerUp", "Масслайк"];
 const MIN_IMAGE = 32;
 const MAX_IMAGE = 0x180000;
 const WINDOW_BYTES = RECORD_SIZE * 10;
@@ -90,7 +91,7 @@ async function openDevice(device) {
     service = await gatt.getPrimaryService(SERVICE);
   } catch (error) {
     if (error.name === "NotFoundError") {
-      throw new UpdateError("Выберите Rulilka-Secure. Для обычной Рулилки есть ссылка вверху страницы.");
+      throw new UpdateError("Выберите Rulilka-Secure. Для обычной Рулилки используйте её прежнюю страницу обновлений.");
     }
     throw error;
   }
@@ -285,6 +286,8 @@ const connectButton = $("connect");
 const fileInput = $("file");
 const installButton = $("install");
 const cancelButton = $("cancel");
+const modeButtons = [...document.querySelectorAll("[data-mode]")];
+const modeStatus = $("mode-status");
 const supported = window.isSecureContext && Boolean(navigator.bluetooth?.requestDevice);
 const qrParams = new URLSearchParams(location.hash.slice(1));
 const qrMode = qrParams.has("device");
@@ -309,6 +312,67 @@ function sync() {
   installButton.disabled = !link || !ready || Boolean(operation) || fileLoading;
   cancelButton.hidden = operation !== "transfer";
   cancelButton.disabled = Boolean(transferAbort?.signal.aborted);
+  for (const button of modeButtons) {
+    button.disabled = !link?.mode || Boolean(operation) || fileLoading;
+    button.setAttribute("aria-pressed", String(link?.mode?.value === Number(button.dataset.mode)));
+  }
+}
+
+function showModeStatus(text, tone = "") {
+  modeStatus.textContent = text;
+  modeStatus.dataset.tone = tone;
+}
+
+function describeMode() {
+  if (!link) {
+    showModeStatus("Подключите Рулилку, чтобы выбрать действие.");
+  } else if (link.mode) {
+    showModeStatus("Текущий режим: " + MODE_NAMES[link.mode.value] + ".");
+  } else {
+    showModeStatus("Не удалось прочитать режим. Переподключите Рулилку.");
+  }
+}
+
+function modeValue(data) {
+  const value = data.byteLength === 1 ? data.getUint8(0) : -1;
+  if (!MODE_NAMES[value]) throw new UpdateError("Рулилка сообщила неизвестный режим.");
+  return value;
+}
+
+async function refreshMode(candidate) {
+  try {
+    const characteristic = await candidate.service.getCharacteristic(CHARACTERISTIC(6));
+    const value = modeValue(await characteristic.readValue());
+    candidate.mode = { characteristic, value };
+  } catch {
+    // Older firmware may lack the mode characteristic. Updates still work.
+  }
+  if (link === candidate) describeMode();
+}
+
+for (const button of modeButtons) {
+  button.addEventListener("click", async () => {
+    const candidate = link;
+    const value = Number(button.dataset.mode);
+    if (!candidate?.mode || button.disabled || value === candidate.mode.value) return;
+
+    operation = "mode";
+    showModeStatus("Сохраняю режим…");
+    sync();
+    try {
+      const { characteristic } = candidate.mode;
+      await characteristic.writeValueWithResponse(Uint8Array.of(value));
+      candidate.mode.value = modeValue(await characteristic.readValue());
+      if (candidate.mode.value !== value) throw new UpdateError("Рулилка не подтвердила новый режим.");
+      if (link === candidate) describeMode();
+    } catch {
+      candidate.mode.value = null;
+      if (link === candidate) showModeStatus("Не удалось подтвердить режим. Выберите его ещё раз.", "error");
+    } finally {
+      operation = null;
+      sync();
+    }
+  });
 }
 function showStatus(text = "", tone = "") {
   const node = $("status");
@@ -348,6 +412,7 @@ async function refreshDeviceRelease(candidate) {
 }
 function onDisconnected() {
   link = null;
+  describeMode();
   if (!qrMode && !manualMode) {
     available = null;
     $("qr-state").textContent = "Подключите Рулилку, чтобы проверить обновления.";
@@ -395,7 +460,9 @@ async function verifyAfterRestart(previousLink, expectedVersion) {
         if (resumed.identity !== previousLink.identity) throw new UpdateError("После перезапуска подключилось другое устройство.");
       }
       link = resumed;
+      await refreshMode(resumed);
       if (resumed.identity) await refreshDeviceRelease(resumed);
+      if (link !== resumed) throw new UpdateError("Связь прервалась. Подключите Рулилку снова.");
       showVersion();
       return;
     } catch {
@@ -428,22 +495,26 @@ connectButton.addEventListener("click", async () => {
       filters: [{ services: [SERVICE] }, { name: DEVICE_NAME }, { services: [0xfc82] }],
       optionalServices: [SERVICE],
     });
-    link = await openDevice(chosen);
+    const candidate = await openDevice(chosen);
+    link = candidate;
     setDevice(chosen);
     if (!qrMode && !manualMode) {
       showStatus("Проверяю подлинность Рулилки…");
-      const candidate = link;
       candidate.identity = await attestDevice(candidate);
       if (link !== candidate) throw new UpdateError("Связь прервалась. Подключите Рулилку снова.");
       describeConnection();
       showStatus();
       await refreshDeviceRelease(candidate);
     }
+    if (link !== candidate) throw new UpdateError("Связь прервалась. Подключите Рулилку снова.");
+    await refreshMode(candidate);
+    if (link !== candidate) throw new UpdateError("Связь прервалась. Подключите Рулилку снова.");
     showVersion();
   } catch (error) {
     if (link?.device === chosen) link = null;
     if (chosen?.gatt.connected) chosen.gatt.disconnect();
     describeConnection();
+    describeMode();
     if (!chosen && error.name === "NotFoundError") {
       showStatus("Выберите Rulilka-Secure в списке устройств.");
     } else {

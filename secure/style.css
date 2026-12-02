@@ -16,7 +16,7 @@
 body { margin: 0; background: var(--bg); color: var(--text); font: 1rem/1.5 system-ui, sans-serif; }
 .shell { width: min(100% - 2.5rem, 45rem); margin-inline: auto; }
 .site-header { border-bottom: 1px solid var(--line); }
-.masthead { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4.375rem; }
+.masthead { display: flex; align-items: center; min-height: 4.375rem; }
 .brand { display: block; object-fit: contain; }
 a { color: var(--muted); font-size: .875rem; text-underline-offset: .2em; }
 a:hover { color: var(--text); }
@@ -53,6 +53,12 @@ input::file-selector-button { margin-inline-end: .65rem; font-size: .9rem; }
 .status[data-tone="success"] { color: var(--success); }
 .compat { margin: 0 0 1rem; border: 1px solid #6c4940; background: #2b201d; border-radius: .65rem; padding: .75rem 1rem; }
 .actions { display: flex; flex-wrap: wrap; gap: .6rem; }
+.mode-panel { margin-top: 1rem; }
+.mode-buttons { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .5rem; margin-top: .75rem; }
+.mode-buttons button { padding-inline: .5rem; font-size: .9rem; }
+.mode-buttons button[aria-pressed="true"] { border-color: var(--accent); background: #42271e; color: var(--text); }
+.mode-buttons button[aria-pressed="true"]:hover:not(:disabled) { background: #543126; }
+.mode-status[data-tone="error"] { color: var(--error); }
 .status { padding-bottom: .85rem; }
 .progress-label { display: flex; justify-content: space-between; align-items: center; gap: .75rem; font-size: .875rem; color: var(--muted); }
 output { font-variant-numeric: tabular-nums; color: var(--text); }
@@ -70,4 +76,5 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: .5rem; }
   .section { padding: 1rem; }
   .connect { align-items: stretch; flex-direction: column; gap: .75rem; }
   .actions > button { width: 100%; }
+  .mode-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
