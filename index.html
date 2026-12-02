@@ -73,7 +73,8 @@
   .version-row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; }
   .version-row .label { color: var(--text-dim); }
   .version-note { font-size: 13px; color: var(--text-dim); margin: 10px 0 14px; line-height: 1.5; }
-  .firmware-note { color: var(--ok); margin: 0; line-height: 1.5; }
+  .firmware-note { color: var(--text-dim); margin: 0; line-height: 1.5; }
+  .firmware-note.is-current { color: var(--ok); }
   .warn {
     background: #2a1d0f;
     border: 1px solid #5a3a12;
@@ -109,7 +110,7 @@
 
   <div class="card">
     <h2>Версия прошивки</h2>
-    <p class="firmware-note">У вас установлена последняя доступная версия прошивки для вашей Рулилки.</p>
+    <p class="firmware-note" id="firmwareNote" aria-live="polite">Подключите Рулилку, чтобы узнать версию прошивки.</p>
   </div>
 
   <div class="warn" id="browserWarn" hidden>Для настройки кнопок откройте эту страницу в Chrome или Edge на компьютере или Android.</div>
@@ -168,11 +169,14 @@
 const CONFIG_SERVICE = "c8a160f0-0000-4e6a-9c1a-2f6a1b6d1000";
 const VERSION_CHARACTERISTIC = "c8a160f0-0005-4e6a-9c1a-2f6a1b6d1000";
 const MODE_CHARACTERISTIC = "c8a160f0-0006-4e6a-9c1a-2f6a1b6d1000";
+const LATEST_VERSION = "v28";
 const MODE_NAMES = ["Взгляд назад", "Тормоз", "PowerUp", "Масслайк"];
 const MODE_PROMPT = "Подключитесь к Рулилке, чтобы посмотреть и изменить режим.";
 
 const byId = id => document.getElementById(id);
 const connectButton = byId("btnConnect");
+const firmwareNote = byId("firmwareNote");
+const VERSION_PROMPT = firmwareNote.textContent;
 const modeButtons = MODE_NAMES.map((_, index) => byId("modeBtn" + index));
 let modeCharacteristic = null;
 
@@ -189,10 +193,29 @@ function renderModes(activeMode) {
   });
 }
 
+function renderVersion(version, connected = false) {
+  const installed = /^v?\d+$/i.test(version)
+    ? "v" + version.replace(/^v/i, "")
+    : version;
+  const isLatest = installed === LATEST_VERSION;
+  byId("verCurrent").textContent = installed || "—";
+  firmwareNote.classList.toggle("is-current", isLatest);
+
+  if (!connected) {
+    firmwareNote.textContent = VERSION_PROMPT;
+  } else if (!installed) {
+    firmwareNote.textContent = "Не удалось прочитать версию прошивки.";
+  } else if (isLatest) {
+    firmwareNote.textContent = LATEST_VERSION + " — последняя версия. Обновлений сейчас нет.";
+  } else {
+    firmwareNote.textContent = "Последняя версия для этой серии — " + LATEST_VERSION + ".";
+  }
+}
+
 function resetConnection(status) {
   byId("connDot").className = "dot dot-off";
   byId("connText").textContent = status;
-  byId("verCurrent").textContent = "—";
+  renderVersion(null);
   byId("modeNote").textContent = MODE_PROMPT;
   modeCharacteristic = null;
   renderModes(null);
@@ -202,9 +225,9 @@ function resetConnection(status) {
 async function readVersion(service) {
   try {
     const characteristic = await service.getCharacteristic(VERSION_CHARACTERISTIC);
-    return new TextDecoder().decode(await characteristic.readValue()) || "Не удалось прочитать";
+    return new TextDecoder().decode(await characteristic.readValue()).trim() || null;
   } catch {
-    return "Не удалось прочитать";
+    return null;
   }
 }
 
@@ -237,7 +260,7 @@ connectButton.addEventListener("click", async () => {
     device.addEventListener("gattserverdisconnected", () => resetConnection("Отключено"), { once: true });
     byId("connDot").className = "dot dot-on";
     byId("connText").textContent = "Подключено: " + (device.name || "Rulilka");
-    byId("verCurrent").textContent = version;
+    renderVersion(version, true);
     modeCharacteristic = mode?.characteristic ?? null;
     renderModes(mode?.value);
     byId("modeNote").textContent = mode
