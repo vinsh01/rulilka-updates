@@ -107,10 +107,10 @@
   .ota-status { margin: 14px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-dim); }
   .ota-status.is-error { color: #ffb877; }
   .ota-status.is-success { color: var(--ok); }
-  .ota-progress { display: block; width: 100%; margin-top: 10px; height: 8px; accent-color: var(--accent); }
+  .ota-progress-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+  .ota-progress { flex: 1; min-width: 0; height: 8px; accent-color: var(--accent); }
+  .ota-percent { min-width: 4ch; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
   [hidden] { display: none; }
-  .secure-link { margin: 0 0 16px; font-size: 13px; color: var(--text-dim); }
-  .secure-link a { color: inherit; text-underline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -140,7 +140,10 @@
       <button class="btn-update" id="btnUpdate">Обновить</button>
     </div>
     <p class="ota-status" id="otaStatus" role="status" hidden></p>
-    <progress class="ota-progress" id="otaProgress" max="100" value="0" aria-label="Ход установки прошивки" hidden></progress>
+    <div class="ota-progress-row" id="otaProgressRow" hidden>
+      <progress class="ota-progress" id="otaProgress" max="100" value="0" aria-label="Ход установки прошивки"></progress>
+      <span class="ota-percent" id="otaPercent" aria-hidden="true">0%</span>
+    </div>
   </div>
 
   <details class="card" id="firmware-history">
@@ -181,7 +184,6 @@
     </div>
   </div>
 
-  <p class="secure-link"><a href="./secure/">Обновление защищённой Рулилки</a></p>
 </div>
 
 <script type="module">
@@ -199,6 +201,8 @@ const connectButton = byId("btnConnect");
 const updateButton = byId("btnUpdate");
 const firmwareNote = byId("firmwareNote");
 const progress = byId("otaProgress");
+const progressRow = byId("otaProgressRow");
+const progressPercent = byId("otaPercent");
 const modeButtons = MODE_NAMES.map((_, index) => byId("modeBtn" + index));
 let device = null;
 let service = null;
@@ -327,7 +331,7 @@ async function showSettings(gattService) {
 connectButton.addEventListener("click", async () => {
   connectButton.disabled = true;
   setUpdateStatus("");
-  progress.hidden = true;
+  progressRow.hidden = true;
   byId("connText").textContent = "Поиск устройства…";
   try {
     device = await navigator.bluetooth.requestDevice({
@@ -401,15 +405,18 @@ updateButton.addEventListener("click", async () => {
   renderVersion();
   renderModes();
   progress.value = 0;
-  progress.hidden = true;
+  progressPercent.textContent = "0%";
+  progressRow.hidden = true;
 
   try {
     setUpdateStatus("Загружаем " + expected + "…");
     const bytes = await fetchFirmware(offered);
     setUpdateStatus("Устанавливаем обновление. Оставьте Рулилку включённой и держите страницу открытой.");
-    progress.hidden = false;
+    progressRow.hidden = false;
     await transferFirmware(target, service, bytes, offered.md5, received => {
-      progress.value = Math.min(100, Math.floor(received / bytes.length * 100));
+      const percent = Math.min(100, Math.floor(received / bytes.length * 100));
+      progress.value = percent;
+      progressPercent.textContent = percent + "%";
     });
     setUpdateStatus("Проверяем версию после перезапуска…");
     service = await reconnectAfterRestart(target);
@@ -441,7 +448,7 @@ updateButton.addEventListener("click", async () => {
     setUpdateStatus(error.message || "Не удалось завершить обновление.", "error");
   } finally {
     updating = false;
-    progress.hidden = true;
+    progressRow.hidden = true;
     renderVersion();
     renderModes();
   }
