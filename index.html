@@ -100,6 +100,17 @@
   .mode-btn:hover:not(:disabled) { background: #333947; }
   .mode-btn.active { background: var(--accent-dim); border-color: var(--accent); color: var(--accent); }
   .mode-btn:disabled { opacity: 0.4; cursor: not-allowed; }
+  .update-offer { margin-top: 16px; }
+  .btn-update { background: var(--accent); color: var(--bg); }
+  .btn-update:hover:not(:disabled) { background: #ff8248; }
+  button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+  .ota-status { margin: 14px 0 0; font-size: 13px; line-height: 1.5; color: var(--text-dim); }
+  .ota-status.is-error { color: #ffb877; }
+  .ota-status.is-success { color: var(--ok); }
+  .ota-progress { display: block; width: 100%; margin-top: 10px; height: 8px; accent-color: var(--accent); }
+  [hidden] { display: none; }
+  .secure-link { margin: 0 0 16px; font-size: 13px; color: var(--text-dim); }
+  .secure-link a { color: inherit; text-underline-offset: 3px; }
 </style>
 </head>
 <body>
@@ -123,6 +134,13 @@
     </div>
     <div class="version-row"><span class="label">Установлена сейчас</span><span id="verCurrent">—</span></div>
     <button class="btn-secondary" id="btnConnect">Найти устройство «Rulilka»</button>
+    <div class="update-offer" id="updateOffer" hidden>
+      <p class="version-note">Обновление по Bluetooth занимает несколько минут.</p>
+      <p class="version-note" id="v23Notice" hidden>После перехода с v23 левое и правое действия могут поменяться местами.</p>
+      <button class="btn-update" id="btnUpdate">Обновить</button>
+    </div>
+    <p class="ota-status" id="otaStatus" role="status" hidden></p>
+    <progress class="ota-progress" id="otaProgress" max="100" value="0" aria-label="Ход установки прошивки" hidden></progress>
   </div>
 
   <details class="card" id="firmware-history">
@@ -163,130 +181,277 @@
     </div>
   </div>
 
+  <p class="secure-link"><a href="./secure/">Обновление защищённой Рулилки</a></p>
 </div>
 
-<script>
+<script type="module">
+import { delay, fetchFirmware, loadRelease, transferFirmware } from "./legacy-ota.js";
+
 const CONFIG_SERVICE = "c8a160f0-0000-4e6a-9c1a-2f6a1b6d1000";
 const VERSION_CHARACTERISTIC = "c8a160f0-0005-4e6a-9c1a-2f6a1b6d1000";
 const MODE_CHARACTERISTIC = "c8a160f0-0006-4e6a-9c1a-2f6a1b6d1000";
-const LATEST_VERSION = "v28";
 const MODE_NAMES = ["Взгляд назад", "Тормоз", "PowerUp", "Масслайк"];
 const MODE_PROMPT = "Подключитесь к Рулилке, чтобы посмотреть и изменить режим.";
+const VERSION_PROMPT = "Подключите Рулилку, чтобы узнать версию прошивки.";
 
 const byId = id => document.getElementById(id);
 const connectButton = byId("btnConnect");
+const updateButton = byId("btnUpdate");
 const firmwareNote = byId("firmwareNote");
-const VERSION_PROMPT = firmwareNote.textContent;
+const progress = byId("otaProgress");
 const modeButtons = MODE_NAMES.map((_, index) => byId("modeBtn" + index));
-let modeCharacteristic = null;
+let device = null;
+let service = null;
+let installed = null;
+let mode = null;
+let release;
+let updating = false;
+let savingMode = false;
 
 if (!navigator.bluetooth) {
   byId("browserWarn").hidden = false;
   connectButton.disabled = true;
 }
 
-function renderModes(activeMode) {
-  modeButtons.forEach((button, index) => {
-    button.disabled = !modeCharacteristic;
-    button.classList.toggle("active", index === activeMode);
-    button.setAttribute("aria-pressed", String(index === activeMode));
-  });
+loadRelease().then(
+  latest => { release = latest; },
+  () => { release = null; }
+).then(renderVersion);
+
+function canUpdate() {
+  return Boolean(device?.gatt.connected && service && release &&
+    /^v\d+$/.test(installed) && Number(installed.slice(1)) < Number(release.version));
 }
 
-function renderVersion(version, connected = false) {
-  const installed = /^v?\d+$/i.test(version)
-    ? "v" + version.replace(/^v/i, "")
-    : version;
-  const isLatest = installed === LATEST_VERSION;
+function renderVersion() {
+  const latest = release ? "v" + release.version : null;
+  const isLatest = Boolean(latest && installed === latest);
   byId("verCurrent").textContent = installed || "—";
   firmwareNote.classList.toggle("is-current", isLatest);
 
-  if (!connected) {
+  if (!service) {
     firmwareNote.textContent = VERSION_PROMPT;
   } else if (!installed) {
     firmwareNote.textContent = "Не удалось прочитать версию прошивки.";
+  } else if (release === undefined) {
+    firmwareNote.textContent = "Проверяем, есть ли обновление.";
+  } else if (!release) {
+    firmwareNote.textContent = "Не удалось проверить обновления. Обновите страницу и попробуйте ещё раз.";
+  } else if (canUpdate()) {
+    firmwareNote.textContent = "Доступно обновление до " + latest + ".";
   } else if (isLatest) {
-    firmwareNote.textContent = LATEST_VERSION + " — последняя версия. Обновлений сейчас нет.";
+    firmwareNote.textContent = latest + " — последняя версия. Обновлений сейчас нет.";
   } else {
-    firmwareNote.textContent = "Последняя версия для этой серии — " + LATEST_VERSION + ".";
+    firmwareNote.textContent = "Последняя версия для этой серии — " + latest + ".";
   }
+
+  byId("updateOffer").hidden = !canUpdate() || updating;
+  byId("v23Notice").hidden = installed !== "v23";
+  updateButton.textContent = "Обновить до " + (latest || "");
+  updateButton.disabled = updating || savingMode;
+}
+
+function renderModes() {
+  modeButtons.forEach((button, index) => {
+    const active = index === mode?.value;
+    button.disabled = !mode?.characteristic.properties.write || updating || savingMode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
+}
+
+function setUpdateStatus(text, level = "") {
+  const note = byId("otaStatus");
+  note.className = "ota-status" + (level ? " is-" + level : "");
+  note.textContent = text;
+  note.hidden = !text;
 }
 
 function resetConnection(status) {
+  device?.removeEventListener("gattserverdisconnected", onDisconnect);
+  device = null;
+  service = null;
+  installed = null;
+  mode = null;
   byId("connDot").className = "dot dot-off";
   byId("connText").textContent = status;
-  renderVersion(null);
   byId("modeNote").textContent = MODE_PROMPT;
-  modeCharacteristic = null;
-  renderModes(null);
+  connectButton.hidden = false;
   connectButton.disabled = false;
+  renderVersion();
+  renderModes();
 }
 
-async function readVersion(service) {
+function onDisconnect() {
+  if (!updating) resetConnection("Отключено");
+}
+
+async function readVersion(gattService) {
   try {
-    const characteristic = await service.getCharacteristic(VERSION_CHARACTERISTIC);
-    return new TextDecoder().decode(await characteristic.readValue()).trim() || null;
+    const characteristic = await gattService.getCharacteristic(VERSION_CHARACTERISTIC);
+    const raw = new TextDecoder().decode(await characteristic.readValue()).trim();
+    return /^v?\d+$/i.test(raw) ? "v" + raw.replace(/^v/i, "") : raw || null;
   } catch {
     return null;
   }
 }
 
-async function readMode(service) {
+async function readMode(gattService) {
   try {
-    const characteristic = await service.getCharacteristic(MODE_CHARACTERISTIC);
+    const characteristic = await gattService.getCharacteristic(MODE_CHARACTERISTIC);
     return { characteristic, value: (await characteristic.readValue()).getUint8(0) };
   } catch {
     return null;
   }
 }
 
+async function showSettings(gattService) {
+  const version = await readVersion(gattService);
+  const currentMode = await readMode(gattService);
+  if (!device?.gatt.connected) throw new Error("Связь с Рулилкой прервалась.");
+  service = gattService;
+  installed = version;
+  mode = currentMode;
+  byId("connDot").className = "dot dot-on";
+  byId("connText").textContent = "Подключено: " + (device.name || "Rulilka");
+  connectButton.hidden = true;
+  byId("modeNote").textContent = mode?.characteristic.properties.write
+    ? "Выберите действие для одновременного нажатия обеих кнопок."
+    : mode && MODE_NAMES[mode.value]
+      ? "На этой прошивке назначено «" + MODE_NAMES[mode.value] + "»."
+      : "Настройка режима недоступна на этой прошивке.";
+  renderVersion();
+  renderModes();
+}
+
 connectButton.addEventListener("click", async () => {
   connectButton.disabled = true;
+  setUpdateStatus("");
+  progress.hidden = true;
   byId("connText").textContent = "Поиск устройства…";
-  let device;
-
   try {
     device = await navigator.bluetooth.requestDevice({
       filters: [{ services: [0xFC82] }],
       optionalServices: [CONFIG_SERVICE]
     });
+    if (device.name === "Rulilka-Secure") {
+      resetConnection("Для этой Рулилки откройте страницу защищённых обновлений.");
+      return;
+    }
     byId("connText").textContent = "Подключение…";
     const server = await device.gatt.connect();
-    const service = await server.getPrimaryService(CONFIG_SERVICE);
-    const version = await readVersion(service);
-    const mode = await readMode(service);
-    if (!server.connected) throw new Error("Соединение разорвано");
-
-    device.addEventListener("gattserverdisconnected", () => resetConnection("Отключено"), { once: true });
-    byId("connDot").className = "dot dot-on";
-    byId("connText").textContent = "Подключено: " + (device.name || "Rulilka");
-    renderVersion(version, true);
-    modeCharacteristic = mode?.characteristic ?? null;
-    renderModes(mode?.value);
-    byId("modeNote").textContent = mode
-      ? "Выберите действие для одновременного нажатия обеих кнопок."
-      : "Настройка режима недоступна на этой прошивке.";
+    const gattService = await server.getPrimaryService(CONFIG_SERVICE);
+    device.addEventListener("gattserverdisconnected", onDisconnect);
+    await showSettings(gattService);
   } catch (error) {
-    if (device?.gatt.connected) device.gatt.disconnect();
+    const selected = device;
     resetConnection(error.name === "NotFoundError" ? "Не подключено" : "Не удалось подключиться");
+    if (selected?.gatt.connected) selected.gatt.disconnect();
   }
 });
 
 modeButtons.forEach((button, index) => {
   button.addEventListener("click", async () => {
-    const characteristic = modeCharacteristic;
-    if (!characteristic) return;
+    const selectedMode = mode;
+    if (!selectedMode?.characteristic.properties.write || updating || savingMode) return;
+    savingMode = true;
+    renderModes();
+    renderVersion();
     try {
-      await characteristic.writeValueWithResponse(new Uint8Array([index]));
-      if (modeCharacteristic !== characteristic) return;
-      renderModes(index);
+      await selectedMode.characteristic.writeValueWithResponse(Uint8Array.of(index));
+      if (mode !== selectedMode) return;
+      mode.value = index;
       byId("modeNote").textContent = "Режим выбран: " + MODE_NAMES[index] + ".";
     } catch {
-      if (modeCharacteristic === characteristic) {
+      if (mode === selectedMode) {
         byId("modeNote").textContent = "Не удалось изменить режим. Попробуйте ещё раз.";
       }
+    } finally {
+      savingMode = false;
+      renderModes();
+      renderVersion();
     }
   });
+});
+
+async function reconnectAfterRestart(target) {
+  const disconnectBy = Date.now() + 12000;
+  while (target.gatt.connected && Date.now() < disconnectBy) await delay(100);
+  if (target.gatt.connected) throw new Error("Рулилка не перезапустилась. Подключитесь снова и проверьте версию.");
+
+  const connectBy = Date.now() + 20000;
+  while (Date.now() < connectBy) {
+    await delay(500);
+    try {
+      const server = await target.gatt.connect();
+      return await server.getPrimaryService(CONFIG_SERVICE);
+    } catch {
+      if (target.gatt.connected) target.gatt.disconnect();
+    }
+  }
+  throw new Error("Не удалось подключиться после перезапуска. Подключитесь снова и проверьте версию.");
+}
+
+updateButton.addEventListener("click", async () => {
+  if (!canUpdate() || updating || savingMode) return;
+  const target = device;
+  const offered = release;
+  const expected = "v" + offered.version;
+  updating = true;
+  renderVersion();
+  renderModes();
+  progress.value = 0;
+  progress.hidden = true;
+
+  try {
+    setUpdateStatus("Загружаем " + expected + "…");
+    const bytes = await fetchFirmware(offered);
+    setUpdateStatus("Устанавливаем обновление. Оставьте Рулилку включённой и держите страницу открытой.");
+    progress.hidden = false;
+    await transferFirmware(target, service, bytes, offered.md5, received => {
+      progress.value = Math.min(100, Math.floor(received / bytes.length * 100));
+    });
+    setUpdateStatus("Проверяем версию после перезапуска…");
+    service = await reconnectAfterRestart(target);
+    await showSettings(service);
+    if (installed !== expected) {
+      throw new Error(installed
+        ? "После перезапуска осталась " + installed + ". Попробуйте обновить снова."
+        : "Не удалось прочитать версию после перезапуска.");
+    }
+    setUpdateStatus("Проверяем стабильность запуска. Подождите около 30 секунд.");
+    await delay(32000);
+    if (!target.gatt.connected) {
+      throw new Error("Связь прервалась во время проверки. Подключитесь снова и проверьте версию.");
+    }
+    if (await readVersion(service) !== expected) {
+      throw new Error("Не удалось подтвердить, что Рулилка работает на " + expected + ".");
+    }
+    setUpdateStatus("Обновление установлено. Рулилка работает на " + expected + ".", "success");
+  } catch (error) {
+    if (target.gatt.connected && service) {
+      try {
+        await showSettings(service);
+      } catch {
+        resetConnection("Отключено");
+      }
+    } else {
+      resetConnection("Отключено");
+    }
+    setUpdateStatus(error.message || "Не удалось завершить обновление.", "error");
+  } finally {
+    updating = false;
+    progress.hidden = true;
+    renderVersion();
+    renderModes();
+  }
+});
+
+window.addEventListener("beforeunload", event => {
+  if (updating) {
+    event.preventDefault();
+    event.returnValue = "";
+  }
 });
 </script>
 </body>
