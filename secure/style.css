@@ -78,3 +78,5 @@ progress::-moz-progress-bar { background: var(--accent); border-radius: .5rem; }
   .actions > button { width: 100%; }
   .mode-buttons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+.drive-buttons { grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); }

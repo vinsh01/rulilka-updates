@@ -118,7 +118,6 @@
 
   <h1>Прошивка и настройки Рулилки</h1>
   <div class="sub">Рулилка для Zwift</div>
-  <div class="card"><h2>Рулилка 4.2 · режимы управления</h2><p class="version-note">Виртуальные передачи — бета; требуется совместимый тренажёр. Перед обновлением и настройкой отключите устройство от Zwift.</p><a href="./controller-settings.html">Настроить руление и передачи</a></div>
 
   <div class="card">
     <h2>Версия прошивки</h2>
@@ -176,6 +175,17 @@
   </details>
 
   <div class="card">
+    <h2>Режим управления</h2>
+    <p class="version-note" id="driveNote" role="status">Подключите Рулилку, чтобы проверить доступность режима.</p>
+    <div class="mode-grid" role="group" aria-label="Режим управления">
+      <button class="mode-btn" id="driveBtn0" disabled aria-pressed="false">Руление</button>
+      <button class="mode-btn" id="driveBtn1" disabled aria-pressed="false">Виртуальные передачи (бета)</button>
+      <button class="mode-btn" id="driveBtn2" disabled aria-pressed="false">Руление + передачи (бета)</button>
+    </div>
+    <p class="version-note">В совмещённом режиме короткое нажатие меняет передачу, удержание от 350 мс включает руление. Виртуальные передачи — бета; нужен совместимый тренажёр и включённое виртуальное переключение в Zwift.</p>
+  </div>
+
+  <div class="card">
     <h2>Действие обеих кнопок</h2>
     <div class="version-note" id="modeNote">Подключитесь к Рулилке, чтобы посмотреть и изменить режим.</div>
     <div class="mode-grid" id="modeGrid">
@@ -194,6 +204,9 @@ import { delay, fetchFirmware, loadRelease, transferFirmware } from "./legacy-ot
 const CONFIG_SERVICE = "c8a160f0-0000-4e6a-9c1a-2f6a1b6d1000";
 const VERSION_CHARACTERISTIC = "c8a160f0-0005-4e6a-9c1a-2f6a1b6d1000";
 const MODE_CHARACTERISTIC = "c8a160f0-0006-4e6a-9c1a-2f6a1b6d1000";
+const DRIVE_CHARACTERISTIC = "c8a160f0-0007-4e6a-9c1a-2f6a1b6d1000";
+const DRIVE_NAMES = ["Руление", "Виртуальные передачи (бета)", "Руление + передачи (бета)"];
+const DRIVE_PROMPT = "Подключите Рулилку, чтобы проверить доступность режима.";
 const MODE_NAMES = ["Взгляд назад", "Тормоз", "PowerUp", "Масслайк"];
 const MODE_PROMPT = "Подключитесь к Рулилке, чтобы посмотреть и изменить режим.";
 const VERSION_PROMPT = "Подключите Рулилку, чтобы узнать версию прошивки.";
@@ -210,6 +223,8 @@ let device = null;
 let service = null;
 let installed = null;
 let mode = null;
+let drive = null;
+const driveButtons = DRIVE_NAMES.map((_, index) => byId("driveBtn" + index));
 let release;
 let updating = false;
 let savingMode = false;
@@ -258,6 +273,12 @@ function renderVersion() {
 }
 
 function renderModes() {
+  driveButtons.forEach((button, index) => {
+    const active = index === drive?.value;
+    button.disabled = !drive?.characteristic.properties.write || updating || savingMode;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  });
   modeButtons.forEach((button, index) => {
     const active = index === mode?.value;
     button.disabled = !mode?.characteristic.properties.write || updating || savingMode;
@@ -279,6 +300,8 @@ function resetConnection(status) {
   service = null;
   installed = null;
   mode = null;
+  drive = null;
+  byId("driveNote").textContent = DRIVE_PROMPT;
   byId("connDot").className = "dot dot-off";
   byId("connText").textContent = status;
   byId("modeNote").textContent = MODE_PROMPT;
@@ -311,13 +334,30 @@ async function readMode(gattService) {
   }
 }
 
+async function readDrive(gattService, version) {
+  if (!/^v\d+$/.test(version) || Number(version.slice(1)) < 30) return null;
+  try {
+    const characteristic = await gattService.getCharacteristic(DRIVE_CHARACTERISTIC);
+    const data = await characteristic.readValue();
+    const value = data.byteLength === 1 ? data.getUint8(0) : -1;
+    if (!DRIVE_NAMES[value] || !characteristic.properties.write) return null;
+    return { characteristic, value };
+  } catch { return null; }
+}
+
 async function showSettings(gattService) {
   const version = await readVersion(gattService);
   const currentMode = await readMode(gattService);
+  const currentDrive = await readDrive(gattService, version);
   if (!device?.gatt.connected) throw new Error("Связь с Рулилкой прервалась.");
   service = gattService;
   installed = version;
   mode = currentMode;
+  drive = currentDrive;
+  byId("driveNote").textContent = drive ? "Текущий режим: " + DRIVE_NAMES[drive.value] + "."
+    : /^v\d+$/.test(version) && Number(version.slice(1)) < 30
+      ? "Доступно после обновления до версии 4.2 (v30)."
+      : "Режим управления не удалось прочитать. Переподключите Рулилку.";
   byId("connDot").className = "dot dot-on";
   byId("connText").textContent = "Подключено: " + (device.name || "Rulilka");
   connectButton.hidden = true;
@@ -372,6 +412,32 @@ modeButtons.forEach((button, index) => {
       if (mode === selectedMode) {
         byId("modeNote").textContent = "Не удалось изменить режим. Попробуйте ещё раз.";
       }
+    } finally {
+      savingMode = false;
+      renderModes();
+      renderVersion();
+    }
+  });
+});
+
+driveButtons.forEach((button, index) => {
+  button.addEventListener("click", async () => {
+    const selected = drive;
+    if (!selected?.characteristic.properties.write || updating || savingMode || selected.value === index) return;
+    savingMode = true;
+    renderModes();
+    renderVersion();
+    byId("driveNote").textContent = "Сохраняю режим…";
+    try {
+      await selected.characteristic.writeValueWithResponse(Uint8Array.of(index));
+      const data = await selected.characteristic.readValue();
+      const value = data.byteLength === 1 ? data.getUint8(0) : -1;
+      if (drive !== selected) return;
+      selected.value = DRIVE_NAMES[value] ? value : null;
+      if (value !== index) throw new Error("Рулилка не подтвердила новый режим.");
+      byId("driveNote").textContent = "Сохранено: " + DRIVE_NAMES[value] + ".";
+    } catch {
+      if (drive === selected) byId("driveNote").textContent = "Не удалось подтвердить режим. Переподключите Рулилку или попробуйте ещё раз.";
     } finally {
       savingMode = false;
       renderModes();

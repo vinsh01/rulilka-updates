@@ -4,6 +4,7 @@ const DEVICE_NAME = "Rulilka-Secure";
 const HEADER_SIZE = 28;
 const RECORD_SIZE = 160;
 const TAG_SIZE = 16;
+const DRIVE_NAMES = ["Руление", "Виртуальные передачи (бета)", "Руление + передачи (бета)"];
 const MODE_NAMES = ["Взгляд назад", "Тормоз", "PowerUp", "Масслайк"];
 const MIN_IMAGE = 32;
 const MAX_IMAGE = 0x180000;
@@ -288,6 +289,8 @@ const installButton = $("install");
 const cancelButton = $("cancel");
 const modeButtons = [...document.querySelectorAll("[data-mode]")];
 const modeStatus = $("mode-status");
+const driveButtons = [...document.querySelectorAll("[data-drive]")];
+const driveStatus = $("drive-status");
 const supported = window.isSecureContext && Boolean(navigator.bluetooth?.requestDevice);
 const qrParams = new URLSearchParams(location.hash.slice(1));
 const qrMode = qrParams.has("device");
@@ -312,6 +315,10 @@ function sync() {
   installButton.disabled = !link || !ready || Boolean(operation) || fileLoading;
   cancelButton.hidden = operation !== "transfer";
   cancelButton.disabled = Boolean(transferAbort?.signal.aborted);
+  for (const button of driveButtons) {
+    button.disabled = !link?.drive || Boolean(operation) || fileLoading;
+    button.setAttribute("aria-pressed", String(link?.drive?.value === Number(button.dataset.drive)));
+  }
   for (const button of modeButtons) {
     button.disabled = !link?.mode || Boolean(operation) || fileLoading;
     button.setAttribute("aria-pressed", String(link?.mode?.value === Number(button.dataset.mode)));
@@ -323,7 +330,27 @@ function showModeStatus(text, tone = "") {
   modeStatus.dataset.tone = tone;
 }
 
+function showDriveStatus(text, tone = "") {
+  driveStatus.textContent = text;
+  driveStatus.dataset.tone = tone;
+}
+function supportsDrive(version) {
+  const match = /^(\d+)-protected\./.exec(version);
+  return Boolean(match && Number(match[1]) >= 30);
+}
+function describeDrive() {
+  if (!link) showDriveStatus("Подключите Рулилку, чтобы проверить доступность режима.");
+  else if (link.drive && DRIVE_NAMES[link.drive.value]) showDriveStatus("Текущий режим: " + DRIVE_NAMES[link.drive.value] + ".");
+  else if (!supportsDrive(link.version)) showDriveStatus("Доступно после обновления до версии 4.2 (30-protected.1).");
+  else showDriveStatus("Не удалось прочитать режим управления. Переподключите Рулилку.");
+}
+function driveValue(data) {
+  const value = data.byteLength === 1 ? data.getUint8(0) : -1;
+  if (!DRIVE_NAMES[value]) throw new UpdateError("Рулилка сообщила неизвестный режим управления.");
+  return value;
+}
 function describeMode() {
+  describeDrive();
   if (!link) {
     showModeStatus("Подключите Рулилку, чтобы выбрать действие.");
   } else if (link.mode) {
@@ -347,9 +374,40 @@ async function refreshMode(candidate) {
   } catch {
     // Older firmware may lack the mode characteristic. Updates still work.
   }
+  candidate.drive = null;
+  if (supportsDrive(candidate.version)) {
+    try {
+      const characteristic = await candidate.service.getCharacteristic(CHARACTERISTIC("a"));
+      const value = driveValue(await characteristic.readValue());
+      if (characteristic.properties.write) candidate.drive = { characteristic, value };
+    } catch { /* Older/missing characteristics do not affect updates. */ }
+  }
   if (link === candidate) describeMode();
 }
 
+for (const button of driveButtons) {
+  button.addEventListener("click", async () => {
+    const candidate = link;
+    const value = Number(button.dataset.drive);
+    if (!candidate?.drive || button.disabled || value === candidate.drive.value) return;
+    operation = "drive";
+    showDriveStatus("Сохраняю режим…");
+    sync();
+    try {
+      const { characteristic } = candidate.drive;
+      await characteristic.writeValueWithResponse(Uint8Array.of(value));
+      candidate.drive.value = driveValue(await characteristic.readValue());
+      if (candidate.drive.value !== value) throw new UpdateError("Рулилка не подтвердила новый режим.");
+      if (link === candidate) describeDrive();
+    } catch {
+      candidate.drive.value = null;
+      if (link === candidate) showDriveStatus("Не удалось подтвердить режим. Выберите его ещё раз.", "error");
+    } finally {
+      operation = null;
+      sync();
+    }
+  });
+}
 for (const button of modeButtons) {
   button.addEventListener("click", async () => {
     const candidate = link;
