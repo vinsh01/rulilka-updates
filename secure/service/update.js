@@ -30,6 +30,7 @@ const refusal = {
 };
 
 class UpdateError extends Error {}
+function displayVersion(version) { return version.replace(/-protected\.(\d+)/, ".$1"); }
 
 function packetSize(imageSize) {
   return HEADER_SIZE + imageSize + Math.ceil(imageSize / RECORD_SIZE) * TAG_SIZE;
@@ -96,7 +97,7 @@ async function openDevice(device) {
     service = await gatt.getPrimaryService(SERVICE);
   } catch (error) {
     if (error.name === "NotFoundError") {
-      throw new UpdateError("Выберите Rulilka-Secure. Для обычной Рулилки используйте её прежнюю страницу обновлений.");
+      throw new UpdateError("Не удалось подключить устройство. Откройте страницу по QR-коду из инструкции к вашей Рулилке.");
     }
     throw error;
   }
@@ -136,7 +137,7 @@ async function attestDevice(candidate) {
     identity = await candidate.service.getCharacteristic(CHARACTERISTIC(7));
   } catch (error) {
     if (error.name === "NotFoundError") {
-      throw new UpdateError("Сначала обновите Рулилку до актуальной версии на основной защищённой странице, затем вернитесь сюда.");
+      throw new UpdateError("Сначала обновите Рулилку до актуальной версии на странице из инструкции, затем вернитесь сюда.");
     }
     throw error;
   }
@@ -359,7 +360,7 @@ function supportsDrive(version) {
 function describeDrive() {
   if (!link) showDriveStatus("Подключите Рулилку, чтобы проверить доступность режима.");
   else if (link.drive && DRIVE_NAMES[link.drive.value]) showDriveStatus("Текущий режим: " + DRIVE_NAMES[link.drive.value] + ".");
-  else if (!supportsDrive(link.version)) showDriveStatus("Доступно после обновления до версии 4.2 (30-protected.1).");
+  else if (!supportsDrive(link.version)) showDriveStatus("Доступно после обновления до версии 4.2.");
   else showDriveStatus("Не удалось прочитать режим управления. Переподключите Рулилку.");
 }
 function driveValue(data) {
@@ -467,16 +468,16 @@ function progress(value) {
 }
 function describeConnection() {
   $("connection").textContent = link
-    ? "Текущая версия · " + link.version + (link.identity ? " · Подлинность подтверждена" : "")
+    ? "Текущая версия · " + displayVersion(link.version) + (link.identity ? " · Подлинность подтверждена" : "")
     : "Устройство не подключено";
 }
 function describeRelease() {
   if (!available) return;
   const state = $("qr-state");
   if (!link) {
-    state.textContent = "Доступна версия " + available.version + ". Подключите Рулилку по Bluetooth.";
+    state.textContent = "Доступна версия " + displayVersion(available.version) + ". Подключите Рулилку по Bluetooth.";
   } else if (isNewer(available.version, link.version)) {
-    state.textContent = "Доступна версия " + available.version + ". Можно начинать установку.";
+    state.textContent = "Доступна версия " + displayVersion(available.version) + ". Можно начинать установку.";
   } else {
     state.textContent = "Для установленной версии новых обновлений нет.";
   }
@@ -515,11 +516,11 @@ function showVersion() {
   describeRelease();
   if (pendingVersion?.id === link.device.id) {
     if (pendingVersion.expected && link.version !== pendingVersion.expected) {
-      showStatus("Рулилка сообщает версию " + link.version + ". Ожидалась " + pendingVersion.expected + ". Попробуйте обновить её снова.", "error");
+      showStatus("Рулилка сообщает версию " + displayVersion(link.version) + ". Ожидалась " + displayVersion(pendingVersion.expected) + ". Попробуйте обновить её снова.", "error");
     } else if (link.version === pendingVersion.previous) {
-      showStatus("Рулилка сообщает прежнюю версию " + link.version + ". Если ожидали другую версию, свяжитесь с 4FLEX.");
+      showStatus("Рулилка сообщает прежнюю версию " + displayVersion(link.version) + ". Если ожидали другую версию, свяжитесь с 4FLEX.");
     } else {
-      showStatus("Обновление завершено. Установлена версия " + link.version + ".", "success");
+      showStatus("Обновление завершено. Установлена версия " + displayVersion(link.version) + ".", "success");
     }
     pendingVersion = null;
   }
@@ -598,7 +599,7 @@ connectButton.addEventListener("click", async () => {
     describeConnection();
     describeMode();
     if (!chosen && error.name === "NotFoundError") {
-      showStatus("Выберите Rulilka-Secure в списке устройств.");
+      showStatus("Выберите свою Рулилку в списке устройств.");
     } else {
       showStatus(error instanceof UpdateError ? error.message
         : "Не удалось подключиться. Проверьте, свободен ли Bluetooth, и повторите попытку.", "error");

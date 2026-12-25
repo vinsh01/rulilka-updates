@@ -390,7 +390,7 @@ connectButton.addEventListener("click", async () => {
       optionalServices: [CONFIG_SERVICE]
     });
     if (device.name === "Rulilka-Secure") {
-      resetConnection("Для этой Рулилки откройте страницу защищённых обновлений.");
+      resetConnection("Не удалось подключить устройство. Откройте страницу по QR-коду из инструкции к вашей Рулилке.");
       return;
     }
     byId("connText").textContent = "Подключение…";
