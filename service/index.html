@@ -110,7 +110,8 @@
   .ota-progress-row { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
   .ota-progress { flex: 1; min-width: 0; height: 8px; accent-color: var(--accent); }
   .ota-percent { min-width: 4ch; text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
-  [hidden] { display: none; }
+  #pinLeft, #pinRight { width: 100%; margin-top: 6px; }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
@@ -118,7 +119,7 @@
 
   <h1>Сервисная прошивка Рулилки</h1>
   <div class="sub">4FLEX · GPIO32 / GPIO33 · обычная ESP32</div>
-  <div class="warn"><strong>Только для отремонтированных устройств.</strong> Левая кнопка — GPIO32, правая — GPIO33. Старые GPIO17 и GPIO16 необходимо физически отсоединить. Перепайку выполняйте без питания. Эта ветка не предназначена для защищённых Rulilka-Secure и не заменяет обычное обновление.</div>
+  <div class="warn"><strong>Только для отремонтированных устройств.</strong> При первом ремонте левая кнопка — GPIO32, правая — GPIO33. Старые GPIO17 и GPIO16 необходимо физически отсоединить. После обновления можно выбрать другую пару безопасных входов. Перепайку выполняйте без питания. Эта ветка не предназначена для защищённых Rulilka-Secure и не заменяет обычное обновление.</div>
   <div class="card"><h2>Сервисная ветка 4.2 (бета)</h2><p class="version-note">После ремонта обновляйте устройство только через эту страницу, чтобы сохранилось назначение контактов. Виртуальные передачи остаются бета; совместимость тренажёров не меняется.</p></div>
 
   <div class="card">
@@ -139,7 +140,7 @@
     <button class="btn-secondary" id="btnDisconnect" hidden disabled>Отключить Рулилку</button>
     <div class="update-offer" id="updateOffer" hidden>
       <p class="version-note">Обновление по Bluetooth занимает несколько минут.</p>
-      <label class="version-note" style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" id="confirmWiring"> Подтверждаю: контакты перенесены на GPIO32 (левая) и GPIO33 (правая), старые входы отсоединены.</label>
+      <label class="version-note" id="wiringLabel" style="display:flex;align-items:flex-start;gap:8px"><input type="checkbox" id="confirmWiring"> Подтверждаю: контакты перенесены на GPIO32 (левая) и GPIO33 (правая), старые входы отсоединены.</label>
       <button class="btn-update" id="btnUpdate">Обновить</button>
     </div>
     <p class="ota-status" id="otaStatus" role="status" hidden></p>
@@ -149,8 +150,18 @@
     </div>
   </div>
 
-  <details class="card" id="firmware-history"><summary>История сервисной прошивки</summary><p class="version-note">30-service.1: отдельная распиновка GPIO32 и GPIO33, три режима управления, остальные функции как в обычной v30. Первая сервисная сборка — бета.</p></details>
+  <details class="card" id="firmware-history"><summary>История сервисной прошивки</summary><p class="version-note">30-service.2: ручное назначение входов с сохранением и применением после перезапуска. 30-service.1: проверенная исходная сервисная распиновка GPIO32/33. Все три режима управления сохранены, виртуальные передачи — бета.</p></details>
 
+  <div class="card">
+    <h2>Сервисные входы кнопок</h2>
+    <p class="version-note" id="pinsNote" role="status">Подключите Рулилку с сервисной прошивкой 30-service.2 или новее.</p>
+    <div class="mode-grid" aria-label="Назначение контактов">
+      <label>Левая кнопка<select class="mode-btn" id="pinLeft" disabled><option value="18">GPIO18</option><option value="19">GPIO19</option><option value="21">GPIO21</option><option value="22">GPIO22</option><option value="23">GPIO23</option><option value="26">GPIO26</option><option value="27">GPIO27</option><option value="32">GPIO32</option><option value="33">GPIO33</option></select></label>
+      <label>Правая кнопка<select class="mode-btn" id="pinRight" disabled><option value="18">GPIO18</option><option value="19">GPIO19</option><option value="21">GPIO21</option><option value="22">GPIO22</option><option value="23">GPIO23</option><option value="26">GPIO26</option><option value="27">GPIO27</option><option value="32">GPIO32</option><option value="33">GPIO33</option></select></label>
+    </div>
+    <p class="version-note">Выберите разные свободные контакты. Сохраните, отключите Рулилку, обесточьте и перепаяйте провода на выбранные выводы; после включения применится новая пара. Не соединяйте старый и новый вход параллельно.</p>
+    <button class="btn-secondary" id="pinSave" disabled>Сохранить назначение</button>
+  </div>
   <div class="card">
     <h2>Режим управления</h2>
     <p class="version-note" id="driveNote" role="status">Подключите Рулилку, чтобы проверить доступность режима.</p>
@@ -193,6 +204,10 @@ const connectButton = byId("btnConnect");
 const disconnectButton = byId("btnDisconnect");
 const updateButton = byId("btnUpdate");
 const confirmWiring = byId("confirmWiring");
+const PINS_CHARACTERISTIC = "c8a160f0-0008-4e6a-9c1a-2f6a1b6d1000";
+const SAFE_PINS = [18,19,21,22,23,26,27,32,33];
+const pinLeft = byId("pinLeft"), pinRight = byId("pinRight"), pinSave = byId("pinSave");
+let pins = null;
 const firmwareNote = byId("firmwareNote");
 const progress = byId("otaProgress");
 const progressRow = byId("otaProgressRow");
@@ -256,16 +271,53 @@ function renderVersion() {
   }
 
   byId("updateOffer").hidden = !canUpdate() || updating;
+  byId("wiringLabel").hidden = Boolean(serviceVersion(installed));
   confirmWiring.disabled = updating || savingMode;
   updateButton.textContent = "Установить сервисную " + (latest || "");
-  updateButton.disabled = !confirmWiring.checked || updating || savingMode;
+  updateButton.disabled = (!serviceVersion(installed) && !confirmWiring.checked) || updating || savingMode;
   disconnectButton.hidden = !service || !device?.gatt.connected;
   disconnectButton.disabled = disconnectButton.hidden || updating || savingMode;
 }
 
 confirmWiring.addEventListener("change", renderVersion);
 
+function validPins(l,r) {return l!==r && SAFE_PINS.includes(l) && SAFE_PINS.includes(r);}
+function parsePins(data) {
+  if (data.byteLength!==4) throw new Error("Устройство вернуло неполные настройки.");
+  const active=[data.getUint8(0),data.getUint8(1)], saved=[data.getUint8(2),data.getUint8(3)];
+  if (!validPins(...active) || !validPins(...saved)) throw new Error("Недопустимая пара GPIO.");
+  return {active,saved};
+}
+function describePins() {
+  if (!pins) {
+    byId("pinsNote").textContent=serviceVersion(installed) ? "Для выбора входов требуется обновление 30-service.2 или новее и повторное подключение." : "Подключите Рулилку с сервисной прошивкой 30-service.2 или новее.";
+    return;
+  }
+  const actual="Активны: левая GPIO"+pins.active[0]+", правая GPIO"+pins.active[1]+".";
+  byId("pinsNote").textContent=actual+(pins.active.some((v,i)=>v!==pins.saved[i])?" Сохранено на следующий запуск: GPIO"+pins.saved[0]+" / GPIO"+pins.saved[1]+". Отключите питание перед перепайкой.":"");
+}
+function renderPins() {
+  pinLeft.disabled=pinRight.disabled=!pins||updating||savingMode;
+  const pair=[Number(pinLeft.value),Number(pinRight.value)];
+  pinSave.disabled=!pins||updating||savingMode||!validPins(...pair)||pair.every((v,i)=>v===pins.saved[i]);
+}
+pinLeft.addEventListener("change",renderPins);pinRight.addEventListener("change",renderPins);
+pinSave.addEventListener("click",async()=>{
+  const selected=pins, pair=[Number(pinLeft.value),Number(pinRight.value)];
+  if(!selected||pinSave.disabled||!validPins(...pair))return;
+  savingMode=true;renderModes();renderVersion();byId("pinsNote").textContent="Сохраняю назначение…";
+  try {
+    await selected.characteristic.writeValueWithResponse(Uint8Array.from(pair));
+    const result=parsePins(await selected.characteristic.readValue());
+    if(pins!==selected)return;
+    Object.assign(selected,result);
+    if(!result.saved.every((v,i)=>v===pair[i]))throw new Error("Плата не подтвердила сохранение.");
+    describePins();
+  }catch(e){if(pins===selected)byId("pinsNote").textContent="Не удалось подтвердить сохранение. Переподключите Рулилку и проверьте назначение.";}
+  finally{savingMode=false;renderModes();renderVersion();}
+});
 function renderModes() {
+  renderPins();
   driveButtons.forEach((button, index) => {
     const active = index === drive?.value;
     button.disabled = !drive?.characteristic.properties.write || updating || savingMode;
@@ -294,6 +346,8 @@ function resetConnection(status) {
   installed = null;
   mode = null;
   drive = null;
+  pins = null;
+  describePins();
   byId("driveNote").textContent = DRIVE_PROMPT;
   byId("connDot").className = "dot dot-off";
   byId("connText").textContent = status;
@@ -338,15 +392,27 @@ async function readDrive(gattService, version) {
   } catch { return null; }
 }
 
+async function readPins(gattService,version) {
+  if(!serviceVersion(version))return null;
+  try {
+    const characteristic=await gattService.getCharacteristic(PINS_CHARACTERISTIC);
+    if(!characteristic.properties.write)return null;
+    return {characteristic,...parsePins(await characteristic.readValue())};
+  }catch{return null;}
+}
 async function showSettings(gattService) {
   const version = await readVersion(gattService);
   const currentMode = await readMode(gattService);
   const currentDrive = await readDrive(gattService, version);
+  const currentPins = await readPins(gattService,version);
   if (!device?.gatt.connected) throw new Error("Связь с Рулилкой прервалась.");
   service = gattService;
   installed = version;
   mode = currentMode;
   drive = currentDrive;
+  pins = currentPins;
+  pinLeft.value=String(pins?.saved[0]??32);pinRight.value=String(pins?.saved[1]??33);
+  describePins();
   byId("driveNote").textContent = drive ? "Текущий режим: " + DRIVE_NAMES[drive.value] + "."
     : /^v\d+$/.test(version) && Number(version.slice(1)) < 30
       ? "Доступно после обновления до версии 4.2 (v30)."
@@ -466,7 +532,7 @@ async function reconnectAfterRestart(target) {
 }
 
 updateButton.addEventListener("click", async () => {
-  if (!canUpdate() || !confirmWiring.checked || updating || savingMode) return;
+  if (!canUpdate() || (!serviceVersion(installed) && !confirmWiring.checked) || updating || savingMode) return;
   const target = device;
   const offered = release;
   const expected = offered.version;
