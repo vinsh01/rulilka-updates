@@ -309,7 +309,7 @@ function sync() {
   connectButton.disabled = !supported || Boolean(operation);
   connectButton.classList.toggle("primary", !link);
   connectButton.textContent = operation === "connect" ? "Подключаю…"
-    : link ? "Отключить" : pendingVersion ? "Проверить версию" : "Подключить по Bluetooth";
+    : link ? "Отключить Рулилку" : pendingVersion ? "Проверить версию" : "Подключить по Bluetooth";
   fileInput.disabled = !supported || Boolean(operation) || !link || fileLoading;
   const ready = manualMode ? update : available && link && isNewer(available.version, link.version);
   installButton.disabled = !link || !ready || Boolean(operation) || fileLoading;
