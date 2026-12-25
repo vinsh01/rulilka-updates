@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>Сервисное восстановление защищённой Рулилки · 4FLEX</title>
+  <link rel="icon" href="../brand.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css?v=1">
+  <script type="module" src="update.js?v=1"></script>
+</head>
+<body>
+  <header class="site-header">
+    <div class="shell masthead">
+      <img class="brand" src="../wordmark.svg?v=2" alt="4FLEX" width="112" height="34">
+    </div>
+  </header>
+
+  <main class="shell">
+    <h1>Сервисное восстановление защищённой Рулилки</h1>
+    <p id="intro" class="intro">Подключите Rulilka-Secure по Bluetooth. Сервисное обновление будет подобрано автоматически. По умолчанию: левая кнопка GPIO32, правая GPIO33.</p>
+    <p class="help"><a href="repair.html">Аватар сам поворачивает влево или вправо? Диагностика и ремонт</a></p>
+    <p id="browser-warning" class="compat" hidden>Откройте страницу в Chrome или Edge на компьютере либо в Chrome на Android. На iPhone и iPad для обновления понадобится другое устройство.</p>
+    <noscript><p class="compat">Включите JavaScript в браузере, чтобы подключить Рулилку.</p></noscript>
+
+    <div class="panel">
+      <section class="connect section" aria-labelledby="connection-heading">
+        <div>
+          <h2 id="connection-heading">Рулилка</h2>
+          <p id="connection" role="status">Устройство не подключено</p>
+        </div>
+        <button id="connect" class="primary" type="button" disabled>Подключить по Bluetooth</button>
+      </section>
+
+      <section id="qr-section" class="section" aria-labelledby="qr-heading" hidden>
+        <h2 id="qr-heading">Обновление для вашей Рулилки</h2>
+        <p id="qr-state" role="status">Проверяю наличие обновления…</p>
+      </section>
+
+      <section id="file-section" hidden class="section" aria-labelledby="file-heading">
+        <h2 id="file-heading"><label for="file">Файл обновления</label></h2>
+        <input id="file" aria-describedby="file-state" type="file" accept=".ota" disabled>
+        <p id="file-state" class="file-state" role="status">Выберите файл .ota для вашей Рулилки.</p>
+      </section>
+
+      <section class="section install" aria-label="Установка обновления">
+        <div id="transfer" class="transfer" hidden>
+          <div class="progress-label"><label for="progress">Передано на Рулилку</label><output id="percent">0%</output></div>
+          <progress id="progress" max="100" value="0"></progress>
+        </div>
+        <p id="status" class="status" role="status" aria-live="polite" hidden></p>
+        <label id="wiring-label" hidden class="wiring-confirm"><input id="confirm-wiring" type="checkbox"> Подтверждаю перенос проводов на GPIO32/33 и отсоединение старых входов.</label>
+        <div class="actions">
+          <button id="install" class="primary" type="button" disabled>Установить сервисную прошивку</button>
+          <button id="cancel" type="button" hidden>Отменить передачу</button>
+        </div>
+      </section>
+    </div>
+
+    <section class="panel section mode-panel" aria-labelledby="drive-heading">
+      <h2 id="drive-heading">Режим управления</h2>
+      <p id="drive-status" class="mode-status" role="status">Подключите Рулилку, чтобы проверить доступность режима.</p>
+      <div class="mode-buttons drive-buttons" role="group" aria-labelledby="drive-heading" aria-describedby="drive-status">
+        <button type="button" data-drive="0" aria-pressed="false" disabled>Руление</button>
+        <button type="button" data-drive="1" aria-pressed="false" disabled>Виртуальные передачи (бета)</button>
+        <button type="button" data-drive="2" aria-pressed="false" disabled>Руление + передачи (бета)</button>
+      </div>
+      <p>В совмещённом режиме короткое нажатие меняет передачу, удержание от 350 мс включает руление. Виртуальные передачи — бета; нужен совместимый тренажёр и включённое виртуальное переключение в Zwift.</p>
+    </section>
+
+    <section class="panel section mode-panel" aria-labelledby="mode-heading">
+      <h2 id="mode-heading">Действие обеих кнопок</h2>
+      <p id="mode-status" class="mode-status" role="status">Подключите Рулилку, чтобы выбрать действие.</p>
+      <div class="mode-buttons" role="group" aria-labelledby="mode-heading" aria-describedby="mode-status">
+        <button type="button" data-mode="0" aria-pressed="false" disabled>Взгляд назад</button>
+        <button type="button" data-mode="1" aria-pressed="false" disabled>Тормоз</button>
+        <button type="button" data-mode="2" aria-pressed="false" disabled>PowerUp</button>
+        <button type="button" data-mode="3" aria-pressed="false" disabled>Масслайк</button>
+      </div>
+    </section>
+
+    <section class="panel section mode-panel" aria-labelledby="pins-heading">
+      <h2 id="pins-heading">Назначение контактов</h2>
+      <p id="pins-status" class="mode-status" role="status">Подключите Рулилку с сервисной прошивкой.</p>
+      <div class="pin-selects"><label>Левая кнопка <select id="pin-left" disabled><option value="18">GPIO18</option><option value="19">GPIO19</option><option value="21">GPIO21</option><option value="22">GPIO22</option><option value="23">GPIO23</option><option value="26">GPIO26</option><option value="27">GPIO27</option><option value="32">GPIO32</option><option value="33">GPIO33</option></select></label><label>Правая кнопка <select id="pin-right" disabled><option value="18">GPIO18</option><option value="19">GPIO19</option><option value="21">GPIO21</option><option value="22">GPIO22</option><option value="23">GPIO23</option><option value="26">GPIO26</option><option value="27">GPIO27</option><option value="32">GPIO32</option><option value="33">GPIO33</option></select></label></div>
+      <button id="pins-save" type="button" disabled>Сохранить назначение</button>
+      <p>Выбор применяется после перезапуска. Отключите питание перед переносом проводов. Не соединяйте старый и новый входы параллельно.</p>
+    </section>
+    <details class="help">
+      <summary>Рулилка не появляется в списке?</summary>
+      <p>Закройте Zwift и другие приложения, которые могут быть подключены к Рулилке. Выключите и включите Рулилку, затем снова нажмите «Подключить по Bluetooth» и выберите Rulilka-Secure.</p>
+    </details>
+    <p class="help" id="manual-link" hidden></p><p class="help"><a href="../">Обычные защищённые обновления</a> · <a href="../../service/">Сервис для обычной Рулилки</a></p>
+  </main>
+</body>
+</html>
