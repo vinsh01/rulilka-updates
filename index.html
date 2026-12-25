@@ -134,6 +134,7 @@
     </div>
     <div class="version-row"><span class="label">Установлена сейчас</span><span id="verCurrent">—</span></div>
     <button class="btn-secondary" id="btnConnect">Найти устройство «Rulilka»</button>
+    <button class="btn-secondary" id="btnDisconnect" hidden disabled>Отключить Bluetooth</button>
     <div class="update-offer" id="updateOffer" hidden>
       <p class="version-note">Обновление по Bluetooth занимает несколько минут.</p>
       <p class="version-note" id="v23Notice" hidden>После перехода с v23 левое и правое действия могут поменяться местами.</p>
@@ -213,6 +214,7 @@ const VERSION_PROMPT = "Подключите Рулилку, чтобы узна
 
 const byId = id => document.getElementById(id);
 const connectButton = byId("btnConnect");
+const disconnectButton = byId("btnDisconnect");
 const updateButton = byId("btnUpdate");
 const firmwareNote = byId("firmwareNote");
 const progress = byId("otaProgress");
@@ -270,6 +272,8 @@ function renderVersion() {
   byId("v23Notice").hidden = installed !== "v23";
   updateButton.textContent = "Обновить до " + (latest || "");
   updateButton.disabled = updating || savingMode;
+  disconnectButton.hidden = !service || !device?.gatt.connected;
+  disconnectButton.disabled = disconnectButton.hidden || updating || savingMode;
 }
 
 function renderModes() {
@@ -394,6 +398,14 @@ connectButton.addEventListener("click", async () => {
     resetConnection(error.name === "NotFoundError" ? "Не подключено" : "Не удалось подключиться");
     if (selected?.gatt.connected) selected.gatt.disconnect();
   }
+});
+
+disconnectButton.addEventListener("click", () => {
+  if (!device?.gatt.connected || updating || savingMode) return;
+  const target = device;
+  resetConnection("Отключено. Можно подключить Рулилку к Zwift.");
+  target.gatt.disconnect();
+  setUpdateStatus("");
 });
 
 modeButtons.forEach((button, index) => {
